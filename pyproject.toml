@@ -5,7 +5,7 @@ description = "Lock states + Keys -> a governed Decision with narrative (reasoni
 requires-python = ">=3.10"
 license = { text = "Apache-2.0" }
 dependencies = [
-    "zeta @ git+https://github.com/wking53214/interconnected_zeta@1e5c8cf952f2f712bf0be9ec26f5e15483f36c82",
+    "zeta @ git+https://github.com/wking53214/interconnected_zeta@7069e7fb7a09236291ae1aa968ad735220f6245a",
 ]
 
 [project.optional-dependencies]
