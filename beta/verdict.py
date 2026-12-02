@@ -9,6 +9,12 @@ importing from the others:
   - drive_safety_module.py:89-99    (driving safety — the minimal base shape)
   - ascent_compute_module.py:102-113 (ascent/altitude compute — adds reserve_factor)
 
+Where these live now (checked 2026-12-02): observe_consolidated.py and
+perceive_consolidated.py are live in observe-perceive. The driving and
+ascent modules exist only in the Graveyard repository, at
+OBSERVE/2026-12-02-vendored-sentinel_os/snapshot/sentinel_os/, where the
+line numbers cited here still match.
+
 All three share 9 fields: risk_score, regime, confidence, entropy,
 active_engines, triggered_rules, timestamp, audit_hash,
 escalation_required. Decision does NOT reproduce all nine — an earlier

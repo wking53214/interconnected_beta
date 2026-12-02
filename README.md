@@ -53,7 +53,7 @@ Two parts: extracted verdict shape, and a narrative layer that **does not exist 
 
 ### Extracted (verdict shape, reinvented three times)
 
-`FusedVerdict` appears near-identically in clinical OBSERVE, driving safety, and ascent/altitude compute. Shared fields: `risk_score`, `regime`, `confidence`, `entropy`, `active_engines`, `triggered_rules`, `timestamp`, `audit_hash`, `escalation_required`.
+`FusedVerdict` appears near-identically in clinical OBSERVE, driving safety, and ascent/altitude compute (the driving and ascent sources now exist only in the Graveyard repository, at `OBSERVE/2026-12-02-vendored-sentinel_os/snapshot/sentinel_os/`). Shared fields: `risk_score`, `regime`, `confidence`, `entropy`, `active_engines`, `triggered_rules`, `timestamp`, `audit_hash`, `escalation_required`.
 
 `beta.Decision` does **not** reproduce all nine:
 
