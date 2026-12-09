@@ -12,7 +12,54 @@ Lock states + Keys → a governed **Decision with narrative**. Version `0.1.0`. 
 - **Depended on by.** delta consumes `Decision` per the delta README (not re-checked here).
 - **Fail behavior.** Closed on bad config: an unevaluated lock never matches, ambiguous rules at the same priority raise, and no matching rule raises. Closed to hand-fed `LockResult`s: `decide` refuses them unless the caller passes `test_only=True`, and that Decision is stamped `provenance` `"supplied-test"`. The normal path, `decide_from_keys`, evaluates the locks itself and refuses a KeySet that does not report every Key a lock requires (see "Trust boundary" below). Open, by design, on any lock no rule names: a rule matches on the locks it lists and ignores every other lock, so a rule that requires only `lock_a` closed returned its decision, with confidence 1.0, while `lock_b` was open (EXECUTED 2026-11-17). A rule set must name every lock that should block a decision. Two rules at the same priority are refused only at decide time, when both match, not when the engine is built (EXECUTED 2026-11-17). The content fingerprint is keyless, so someone who edits fields and recomputes it is not caught.
 
-Status: library, version 0.1.0. EXECUTED 2026-11-17 at `9c0d717`, Python 3.13, in a fresh environment: `pip install -e ".[dev]" && pytest` gives 173 passed, 2 skipped (the two need CNS). With the `cns` extra installed and `BETA_REQUIRE_CNS=1`, which is how CI's second job runs, 260 passed and none skipped. Not run: GitHub CI, Python 3.10 to 3.12. On branch `beta/evaluate-locks-itself` (2026-11-22, Python 3.13, CNS installed, `BETA_REQUIRE_CNS=1`): 285 passed (EXECUTED). Against that branch, CNS `chains/spine_run.py` (192 scenarios) fails 170 and passes 22; every failure traced to `decide` refusing hand-fed lock results (EXECUTED), so the harness needs moving to `decide_from_keys`. On branch `beta/check-signed-lock-results` (2026-11-22, Python 3.13, zeta `0ab30b2`): 228 passed, 2 skipped without CNS; with CNS and `BETA_REQUIRE_CNS=1`, 320 passed (EXECUTED). On branch `cns-4.2.0` (2026-11-27, Python 3.11, zeta `3ab587a`, CNS v4.2.0): 228 passed, 2 skipped without CNS; with CNS and `BETA_REQUIRE_CNS=1`, 320 passed (EXECUTED).
+Status: library, version 0.1.0. EXECUTED 2026-12-09 at `52e7e50` (main), Python 3.13, in a fresh environment: `pip install -e ".[dev]" && pytest` gives 228 passed, 2 skipped (the two need CNS). With the `cns` extra installed (CNS v4.4.0) and `BETA_REQUIRE_CNS=1`, which is how CI's second job runs, 320 passed and none skipped. The earlier record, 2026-11-17 at `9c0d717`, was 173 passed, 2 skipped and 260 passed. Not run: GitHub CI, Python 3.10 to 3.12. On branch `beta/evaluate-locks-itself` (2026-11-22, Python 3.13, CNS installed, `BETA_REQUIRE_CNS=1`): 285 passed (EXECUTED). Against that branch, CNS `chains/spine_run.py` (192 scenarios) fails 170 and passes 22; every failure traced to `decide` refusing hand-fed lock results (EXECUTED), so the harness needs moving to `decide_from_keys`. On branch `beta/check-signed-lock-results` (2026-11-22, Python 3.13, zeta `0ab30b2`): 228 passed, 2 skipped without CNS; with CNS and `BETA_REQUIRE_CNS=1`, 320 passed (EXECUTED). On branch `cns-4.2.0` (2026-11-27, Python 3.11, zeta `3ab587a`, CNS v4.2.0): 228 passed, 2 skipped without CNS; with CNS and `BETA_REQUIRE_CNS=1`, 320 passed (EXECUTED).
+
+## Quick start
+
+`pip install -e . pytest` from a checkout (this brings the pinned zeta), then `pytest`. The example below uses only zeta and beta and was run in a throwaway copy on 2026-12-09:
+
+```python
+from datetime import datetime
+from zeta import Combination, Key, KeySet, LockRegistry, LockSpec
+from beta import DecisionEngine, DecisionRule, DecisionRuleRegistry
+
+locks = LockRegistry([LockSpec(lock_id="alarm_lock", required_keys=("alarm",), combination=Combination.OR, dwell_threshold=1)])
+rules = DecisionRuleRegistry([
+    DecisionRule(decision_id="hold", decision="HOLD", open_locks=("alarm_lock",), priority=5),
+    DecisionRule(decision_id="ok", decision="PROCEED", closed_locks=("alarm_lock",), priority=0),
+])
+engine = DecisionEngine(rules, locks)
+keys = KeySet([Key(name="alarm", present=False)])   # report every Key a lock needs; present=False means "checked, not found"
+d = engine.decide_from_keys("entity-1", keys, datetime(2026, 12, 9, 8, 0))
+print(d.decision, d.confidence, d.provenance)       # PROCEED 1.0 evaluated
+```
+
+The 1.0 is the fixed value for a match that rests on absence alone (`beta.engine.ABSENCE_CONFIDENCE`), not a calibrated probability (`confidence_basis` says `"absence"`). The script in `examples/` is the longer worked example; it also imports `interconnected_alpha`, which is not a declared dependency (see its docstring for the `PYTHONPATH` line).
+
+## Decision fields
+
+| Field | Meaning |
+|---|---|
+| `entity_id`, `decision_id`, `decision`, `timestamp` | Who it is about, which rule matched, the rule's verdict string, and when |
+| `confidence`, `confidence_basis` | Geometric mean over the Keys the matched rule needs; `"keys"` or `"absence"` says which case applies |
+| `triggered_by_locks`, `triggered_by_keys`, `newly_triggered_locks` | Names only, not messages; the last is the locks that changed this call |
+| `reasoning`, `reversal_conditions`, `instructions` | The narrative layer: why, what would change it, what should happen next |
+| `decision_fingerprint`, `content_fingerprint` | Recomputable SHA-256 over the decision inputs, and over 16 content fields (not `audit_hash`, not `decision_fingerprint`) |
+| `audit_hash` | Left empty; delta's ledger fills it |
+| `keyset_fingerprint`, `lock_results_digest`, `prior_state_digest` | What the Decision was evaluated from (see "Trust boundary") |
+| `provenance` | `"evaluated"`, `"supplied-test"` (hand-fed lock results, test only), or empty |
+
+## Pins, compatibility and CI
+
+Read from `pyproject.toml` and `.github/workflows/ci.yml` on 2026-12-09 (declared, not proved by this README):
+
+| Relation | Pin |
+|---|---|
+| beta pins zeta | commit `7069e7fb7a09236291ae1aa968ad735220f6245a` (`tests/test_zeta_pin.py` holds it) |
+| beta pins CNS (optional `cns` extra) | tag `v4.4.0` |
+| delta pins beta | commit `d42475bd230c0eeac2a6f89fc180f2b3a0693adb`, an earlier commit than this repository's head |
+
+CI has two jobs, each on Python 3.10, 3.11, 3.12 and 3.13: `test` installs the package and runs `pytest tests/` without CNS (the connector tests skip, the independence tests do not), and `cns` installs the `cns` extra and runs the same command with `BETA_REQUIRE_CNS=1`, so a missing CNS fails instead of skipping. There is no lint or type-check job.
 
 ## Trust boundary (lock results)
 
@@ -170,18 +217,20 @@ from beta import DecisionEngine, DecisionRule, DecisionRuleRegistry, Decision
 #   triggered_by_keys, triggered_by_locks, newly_triggered_locks
 #   decision_fingerprint: str
 #   reasoning: str, reversal_conditions: tuple[str, ...], instructions: str
+#   audit_hash, confidence_basis, keyset_fingerprint, content_fingerprint: str
+#   provenance, lock_results_digest, prior_state_digest: str
 ```
 
 `decide_from_keys(entity_id, keys, timestamp) -> Decision` (normal path)
 
 `evaluate_and_decide(entity_id, keys, timestamp) -> Evaluation(decision, lock_results)` (normal path, with the evaluated lock results as an output)
 
-`decide(entity_id, keys, lock_results, timestamp, *, test_only=True) -> Decision` (tests only; refused without `test_only=True`)
+`decide(entity_id, keys, lock_results, timestamp, *, test_only: bool = False) -> Decision` (tests only; refused unless `test_only=True` is passed)
 
-## 7. Stack Integration Topology
+## 7. ≡TACK Integration Topology
 
 ```text
-α KeySet
+α KeySet (a `zeta.KeySet`; β imports zeta and takes the KeySet from the caller, it does not import α)
         → β.DecisionEngine.decide_from_keys (runs ζ itself) → Decision
                                       → δ.DecisionLedger.append
                                       → δ.DecisionObligationTracker.open_for_decision
