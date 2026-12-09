@@ -178,12 +178,12 @@ from beta import DecisionEngine, DecisionRule, DecisionRuleRegistry, Decision
 
 `evaluate_and_decide(entity_id, keys, timestamp) -> Evaluation(decision, lock_results)` (normal path, with the evaluated lock results as an output)
 
-`decide(entity_id, keys, lock_results, timestamp, *, test_only=True) -> Decision` (tests only; refused without `test_only=True`)
+`decide(entity_id, keys, lock_results, timestamp, *, test_only: bool = False) -> Decision` (tests only; refused unless `test_only=True` is passed)
 
-## 7. Stack Integration Topology
+## 7. ≡TACK Integration Topology
 
 ```text
-α KeySet
+α KeySet (a `zeta.KeySet`; β imports zeta and takes the KeySet from the caller, it does not import α)
         → β.DecisionEngine.decide_from_keys (runs ζ itself) → Decision
                                       → δ.DecisionLedger.append
                                       → δ.DecisionObligationTracker.open_for_decision
