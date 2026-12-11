@@ -9,10 +9,10 @@ Lock states + Keys → a governed **Decision with narrative**. Version `0.1.0`. 
 - **Owns.** Declarative decision rules, the engine, the `Decision` shape, and its fingerprints.
 - **Does not own.** The lock evaluation logic (zeta, which beta now runs itself on the normal path), key detection (alpha), custody (delta), execution, and who the entity is.
 - **Depends on.** `zeta`, pinned by git commit. CNS is optional.
-- **Depended on by.** delta consumes `Decision` per the delta README (not re-checked here).
+- **Depended on by.** Code that imports beta, read on 2026-12-10: interconnected_delta (`delta/ledger.py`, at `fd00b0f`), CNS `chains/spine_run.py` (at `ebfa813`, run by CNS's `chains.yml`), SIGNET `tests/test_interop.py` (at `816261b`), and Reporting `compas/run_compas_audit.py` (at `cf602d4`, not run by any CI found).
 - **Fail behavior.** Closed on bad config: an unevaluated lock never matches, ambiguous rules at the same priority raise, and no matching rule raises. Closed to hand-fed `LockResult`s: `decide` refuses them unless the caller passes `test_only=True`, and that Decision is stamped `provenance` `"supplied-test"`. The normal path, `decide_from_keys`, evaluates the locks itself and refuses a KeySet that does not report every Key a lock requires (see "Trust boundary" below). Open, by design, on any lock no rule names: a rule matches on the locks it lists and ignores every other lock, so a rule that requires only `lock_a` closed returned its decision, with confidence 1.0, while `lock_b` was open (EXECUTED 2026-11-17). A rule set must name every lock that should block a decision. Two rules at the same priority are refused only at decide time, when both match, not when the engine is built (EXECUTED 2026-11-17). The content fingerprint is keyless, so someone who edits fields and recomputes it is not caught.
 
-Status: library, version 0.1.0. EXECUTED 2026-12-09 at `52e7e50` (main), Python 3.13, in a fresh environment: `pip install -e ".[dev]" && pytest` gives 228 passed, 2 skipped (the two need CNS). With the `cns` extra installed (CNS v4.4.0) and `BETA_REQUIRE_CNS=1`, which is how CI's second job runs, 320 passed and none skipped. The earlier record, 2026-11-17 at `9c0d717`, was 173 passed, 2 skipped and 260 passed. Not run: GitHub CI, Python 3.10 to 3.12. On branch `beta/evaluate-locks-itself` (2026-11-22, Python 3.13, CNS installed, `BETA_REQUIRE_CNS=1`): 285 passed (EXECUTED). Against that branch, CNS `chains/spine_run.py` (192 scenarios) fails 170 and passes 22; every failure traced to `decide` refusing hand-fed lock results (EXECUTED), so the harness needs moving to `decide_from_keys`. On branch `beta/check-signed-lock-results` (2026-11-22, Python 3.13, zeta `0ab30b2`): 228 passed, 2 skipped without CNS; with CNS and `BETA_REQUIRE_CNS=1`, 320 passed (EXECUTED). On branch `cns-4.2.0` (2026-11-27, Python 3.11, zeta `3ab587a`, CNS v4.2.0): 228 passed, 2 skipped without CNS; with CNS and `BETA_REQUIRE_CNS=1`, 320 passed (EXECUTED).
+Status: library, version 0.1.0. EXECUTED 2026-12-09 at `52e7e50` (main), Python 3.13, in a fresh environment: `pip install -e ".[dev]" && pytest` gives 228 passed, 2 skipped (the two need CNS). With the `cns` extra installed (CNS v4.4.0) and `BETA_REQUIRE_CNS=1`, which is how CI's second job runs, 320 passed and none skipped. The earlier record, 2026-11-17 at `9c0d717`, was 173 passed, 2 skipped and 260 passed. GitHub CI run 48411084531 on `62723fd` (main): all 8 jobs passed; each `test` job (Python 3.10 to 3.13) logged 228 passed, 2 skipped, and each `cns` job logged 320 passed. On branch `beta/evaluate-locks-itself` (2026-11-22, Python 3.13, CNS installed, `BETA_REQUIRE_CNS=1`): 285 passed (EXECUTED). Against that branch, CNS `chains/spine_run.py` (192 scenarios) fails 170 and passes 22; every failure traced to `decide` refusing hand-fed lock results (EXECUTED), so the harness needs moving to `decide_from_keys`. On branch `beta/check-signed-lock-results` (2026-11-22, Python 3.13, zeta `0ab30b2`): 228 passed, 2 skipped without CNS; with CNS and `BETA_REQUIRE_CNS=1`, 320 passed (EXECUTED). On branch `cns-4.2.0` (2026-11-27, Python 3.11, zeta `3ab587a`, CNS v4.2.0): 228 passed, 2 skipped without CNS; with CNS and `BETA_REQUIRE_CNS=1`, 320 passed (EXECUTED).
 
 ## Quick start
 
@@ -78,8 +78,8 @@ Limits (INFERRED unless marked):
 
 - Anyone who can run code in this process can still pass a rigged `LockStateStore`, call the test path, or edit a Decision and recompute its keyless fingerprints. The `provenance` stamp makes the test path visible; it does not prevent it.
 - The digests identify results; they do not prove who produced them. Signed lock results (next section) prove who held the signer; an outside record is delta's.
-- delta at its current pin does not record `provenance` or the two lock digests in its ledger, and does not refuse `"supplied-test"` Decisions. That needs a delta change.
-- CNS's `chains/spine_run.py` calls `decide` with lock results and will be refused against this version until it moves to `decide_from_keys` or passes `test_only=True` deliberately.
+- delta (checked at `fd00b0f`) refuses a Decision stamped `"supplied-test"` (`SuppliedTestDecisionRefused` in `delta/ledger.py`) and hashes `provenance` and the two lock digests into its ledger chain when they are set.
+- CNS's `chains/spine_run.py` (checked at `ebfa813`) decides through `evaluate_and_decide`; its remaining `decide` calls are scenarios that expect a refusal.
 - A Key reported `present=True` below the KeySet's `min_confidence` counts as reported and not present, per zeta.
 
 ## 1. Pipeline Position & Role
@@ -90,7 +90,7 @@ Limits (INFERRED unless marked):
 α Alpha (Keys) → ζ Zeta (Locks) → β Beta (this repo) → δ Delta (custody)
 ```
 
-The order above is the design order. CNS's script `chains/spine_run.py` runs all four repos in this order (EXECUTED 2026-11-17: exit 0 against the four mains). observe-perceive's orchestrator does not call them.
+The order above is the design order. CNS's script `chains/spine_run.py` runs all four repos in this order; CNS's `.github/workflows/chains.yml` runs that script (an EXECUTED exit 0 against the four mains on 2026-11-17 predates the trust-boundary change). observe-perceive's orchestrator does not call them.
 
 **Policy approval is not authorization.** This layer produces a decision and an explanation. It does not issue human authority to execute.
 
@@ -113,7 +113,7 @@ Two parts: extracted verdict shape, and a narrative layer that **does not exist 
 | `escalation_required` | **Not** a field match. Source is stateful per-entity `EscalationPolicy`. Engine is stateless per call. Nearest analogue: `newly_triggered_locks` from `LockResult.changed`. |
 | `entropy`, `active_engines` | **Dropped.** Belong to multi-engine fusion α does not perform. |
 
-`decision_fingerprint` is extracted from OBSERVE (`observe_consolidated.py:236-244`): SHA-256 of the decision's own inputs, wall-clock-free, distinct from the ledger chain hash.
+`decision_fingerprint` is extracted from OBSERVE (`observe_consolidated.py`, function `decision_fingerprint`, lines 409-417 at observe-perceive `61f4b19`): SHA-256 of the decision's own inputs, wall-clock-free, distinct from the ledger chain hash.
 
 Confidence: geometric-mean analogue over Keys **necessary** to satisfy each matched rule's `open_locks` combination (AND/OR/N_OF_M). Averaging every present-and-required Key would let an incidental zero-confidence Key zero out an OR lock. Deliberate deviation: source `ConsensusEngine` returns `0.0` when nothing was evaluated; β returns `1.0` when no Key is necessary to the match (`confidence_basis` `"absence"`, `triggered_by_keys` empty). That covers a rule that matches on *absence* of danger (all `closed_locks`), and also a rule that matches an **open** lock with no present required Key: a lock latched open by ζ's `lock_seconds` cooldown (or opened earlier and still latched) stays open while the Keys have gone, so `decide()` returns, for example, `ESCALATE` with confidence `1.0`, basis `"absence"` and no keys. The latch is ζ's documented design and β does not look at it; the reason ("In cooldown until ...") is in the `LockResult`, not in the `Decision`. `1.0` here is not a calibrated probability. Read `confidence_basis` with `triggered_by_locks`, not as a statement about closed locks.
 
@@ -151,7 +151,7 @@ engine = DecisionEngine(rules, registry, lock_result_signer=private_key.sign, lo
   **unprotected**: anyone who can build a `LockResult` can feed the test path, and nothing proves who produced a result.
 - **beta builds the signed bytes itself.** `beta/signing.py` keeps its own copy of the signing rules (domain label
   `zeta-lock-result-signature/1`, canonical ASCII JSON, strict UTF-8), byte for byte the same as zeta's and
-  interconnected_delta's. `tests/test_signing.py` proves it against zeta's output and DELTA's `strict_utf8` source. So
+  interconnected_delta's. `tests/test_signing.py` proves it against zeta's output and a frozen copy of DELTA's `strict_utf8` from delta `b85e46c` (delta's own `tests/test_signing_rules_shared.py` compares the live sources). So
   a changed zeta builder cannot make a forged result check out.
 - **Signing changes no Decision.** The signature is not in `lock_results_digest` or `content_fingerprint`, so a signed
   run produces the same Decision and digests as an unsigned one (tested).
@@ -160,7 +160,8 @@ Limits, plainly:
 
 - **In-process forgery.** The signer runs in the same program. Any code there that can call it can sign a lock result
   no evaluation produced, and the checker will accept it. A signature proves who held the signer, not that the
-  evaluation was honest. A separate signer process is the next step.
+  evaluation was honest. SIGNET's `tests/test_interop.py` plugs a signer running as its own process into these two slots;
+  beta itself still ships no separate signer.
 - **No freshness in the signature.** A lock result has no time field. The Decision's timestamp,
   `lock_results_digest` and `prior_state_digest`, and delta's ledger, carry the time.
 - **No key management.** Trust, rotation and revocation belong to the operator's callables.
@@ -197,7 +198,7 @@ Limits, plainly:
 - `decide` raises `StaleLockResultError` when any supplied `LockResult` has `stale=True`, naming the locks: zeta refused that observation, so no Decision is made from it. Retrying is the caller's.
 - A frozen dataclass is not a security boundary: `object.__setattr__` can still change a Decision in memory. The recording boundary re-validates; in-process use is not protected.
 
-`pip install -e ".[dev]" && pytest`. Current counts are in the Status line at the top; the "36 tests" figure that stood here was out of date.
+`pip install -e ".[dev]" && pytest`. Current counts are in the Status line at the top.
 
 ## 5. Core Invariants & Guarantees
 
@@ -205,7 +206,7 @@ Limits, plainly:
 - Ambiguous highest-priority match raises.
 - Fingerprint is a SHA-256 of canonical decision inputs (recomputable, no wall-clock).
 - Only Keys actually needed by each lock's combination contribute to confidence.
-- Policy permission ≠ authorization (stated in the type, not enforced by a grant check, there is none).
+- Policy permission ≠ authorization (stated in this documentation, not in the type, and not enforced by a grant check, there is none).
 
 ## 6. Inputs, Outputs & Type Contracts
 
@@ -220,6 +221,8 @@ from beta import DecisionEngine, DecisionRule, DecisionRuleRegistry, Decision
 #   audit_hash, confidence_basis, keyset_fingerprint, content_fingerprint: str
 #   provenance, lock_results_digest, prior_state_digest: str
 ```
+
+`DecisionEngine(rules, lock_registry, state_store=None, *, lock_result_signer=None, lock_result_verifier=None)`
 
 `decide_from_keys(entity_id, keys, timestamp) -> Decision` (normal path)
 
@@ -245,7 +248,7 @@ Custody: [`interconnected_delta`](https://github.com/wking53214/interconnected_d
 
 beta does not need CNS. It has no runtime dependency on it, nothing in the package imports it when it loads, and the engine never touches it (`tests/test_cns_independence.py` checks this with CNS blocked). `beta/cns_connector.py` is the one place that knows CNS exists. Install it with `pip install 'beta[cns] @ git+https://github.com/wking53214/interconnected_beta'`; without CNS its functions raise `CnsNotInstalled` and nothing else changes.
 
-What it does is make a `Decision` **bindable**. `decision_content(decision)` returns the deterministic content of a Decision (every field except `audit_hash`, which a ledger stamps after the fact; the set-like lock and key tuples are sorted so order cannot change the digest), `decision_digest(decision)` is `cns.gate.subject_digest` over it, and `binds(result, decision)` says whether a `cns.gate.GateResult` was issued against exactly that Decision. A verdict about one Decision does not bind to another.
+What it does is make a `Decision` **bindable**. `decision_content(decision)` returns the deterministic content of a Decision (every field except `audit_hash`, which a ledger stamps after the fact, and `confidence_basis`, which is derived from `triggered_by_keys`; the set-like lock and key tuples are sorted so order cannot change the digest), `decision_digest(decision)` is `cns.gate.subject_digest` over it, and `binds(result, decision)` says whether a `cns.gate.GateResult` was issued against exactly that Decision. A verdict about one Decision does not bind to another.
 
 **Binding a Decision to a run.** Pass `context=` (exactly `schema` `"spine-context/1"`, `entity_id`, `event_id`, `run_id`, all non-empty strings), `keyset_digest=` and `lock_result_digests=` (lock id to digest) to `decision_content`, `decision_digest` or `binds`; all three or none. The Decision must be about the context's entity and every lock it cites must have a lock-result digest, or the connector raises. The content gains `context`, `keyset_digest` and `lock_result_digests`. Without them every existing digest is unchanged.
 
