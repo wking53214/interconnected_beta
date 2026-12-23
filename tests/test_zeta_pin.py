@@ -11,7 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 # The zeta commit the runtime dependency installs. Moving it is a reviewed change.
-EXPECTED_ZETA_PIN = "7069e7fb7a09236291ae1aa968ad735220f6245a"
+EXPECTED_ZETA_PIN = "ba6cf8bef88e5fcbad38a4e699cc7b14d570261e"
 
 
 # pyproject is read as text: tomllib needs Python 3.11 and the floor here is 3.9.
