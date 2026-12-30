@@ -55,8 +55,8 @@ Read from `pyproject.toml` and `.github/workflows/ci.yml` on 2026-12-09 (declare
 
 | Relation | Pin |
 |---|---|
-| beta pins zeta | commit `ba6cf8bef88e5fcbad38a4e699cc7b14d570261e` (`tests/test_zeta_pin.py` holds it) |
-| beta pins CNS (optional `cns` extra) | tag `v4.5.1` |
+| beta pins zeta | commit `374d3fff54dc4f8d0353ceec7c7c5a9a367f3db2` (`tests/test_zeta_pin.py` holds it) |
+| beta pins CNS (optional `cns` extra) | tag `v5.0.0` |
 | delta pins beta | by commit, in delta's `pyproject.toml` |
 
 CI has two jobs, each on Python 3.10, 3.11, 3.12 and 3.13: `test` installs the package and runs `pytest tests/` without CNS (the connector tests skip, the independence tests do not), and `cns` installs the `cns` extra and runs the same command with `BETA_REQUIRE_CNS=1`, so a missing CNS fails instead of skipping. There is no lint or type-check job.
